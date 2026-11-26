@@ -23,7 +23,8 @@ model = Model(Gurobi.Optimizer)
 #model = Model(Ipopt.Optimizer)
 
 # Add variables, objective, and constraints to the model
-build_ac_opf_custom(data, model)
+# k=0 would lead to a regular QC
+build_qc_opf_enhanced(data, model, 10)
 
 # Solve the mathematical problem (JuMP function)
 optimize!(model)
