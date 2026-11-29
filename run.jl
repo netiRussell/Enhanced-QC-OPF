@@ -24,14 +24,16 @@ model = Model(Gurobi.Optimizer)
 
 # Add variables, objective, and constraints to the model
 # k=0 would lead to a regular QC
-build_qc_opf_enhanced(data, model, 10)
+build_qc_opf_enhanced(data, model, 3000)
 
 # Solve the mathematical problem (JuMP function)
 optimize!(model)
 
 # Illustrate the result
-figure = plot_opf(data, model; filename="results/opf.png")
-display(figure)
+if false
+    figure = plot_opf(data, model; filename="results/opf.png")
+    display(figure)
+end
 
 println("Termination status: ", termination_status(model))
 if has_values(model)

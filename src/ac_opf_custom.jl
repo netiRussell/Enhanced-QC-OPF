@@ -138,7 +138,8 @@ function build_ac_opf_custom(data::Dict{String,Any}, model=Model())
     return model
 end
 
-# Simple k-hop supernodes builder
+# Generator-free k-hop supernodes builder
+# At each node, collect neighbors up to k hops from it as long as there are no generators
 function build_khop_supernodes(ref; k::Int=1)
     if k < 0
         throw(ArgumentError("k must be zero or greater"))
@@ -147,17 +148,25 @@ function build_khop_supernodes(ref; k::Int=1)
     supernodes = Dict{Int,Vector{Int}}()
 
     for center in keys(ref[:bus])
-        # Start with the center bus.
+        # Skip buses that contain a generator
+        if !isempty(ref[:bus_gens][center])
+            continue
+        end
+
         members = Set([center])
         current_layer = [center]
 
-        # Add one new layer of neighbors per iteration.
         for hop in 1:k
             next_layer = Int[]
 
             for bus in current_layer
                 for arc in ref[:bus_arcs][bus]
                     neighbor = arc[3]
+
+                    # If a bus has a generator, exclude this bus and stop the search at this branch
+                    if !isempty(ref[:bus_gens][neighbor])
+                        continue
+                    end
 
                     if !(neighbor in members)
                         push!(members, neighbor)
@@ -173,7 +182,6 @@ function build_khop_supernodes(ref; k::Int=1)
             end
         end
 
-        # Save the member buses in increasing order.
         supernodes[center] = sort(collect(members))
     end
 
@@ -540,6 +548,9 @@ function build_qc_opf_enhanced(data::Dict{String,Any}, model=Model(), k::Int=1)
 
         # [LEFT PART]: Injected power at the supernode (s) = Pg - Pd
         P_s = Pg_s - Pd_s
+
+        # [LEFT PART]: Include loss
+        P_s += P_s*0.035  
         
         # All signed AC terminal flows
         ac_arcs_s = unique([a for b in buses for a in ref[:bus_arcs][b]])
@@ -555,7 +566,8 @@ function build_qc_opf_enhanced(data::Dict{String,Any}, model=Model(), k::Int=1)
         total_power_flow_P = P_boundary_s + Gsh_w_s
 
         # [CONSTRAINT] inequality version of Tellegen’s theorem
-        @constraint(model, P_s >= total_power_flow_P)
+        # -(P_d  + P_loss)  <= (-P_entering + P_leaving) + P_shunt
+        @constraint(model, P_s <= total_power_flow_P)
         
     end
 
